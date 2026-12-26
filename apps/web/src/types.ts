@@ -40,7 +40,7 @@ export interface Scene {
 export interface SvgComponent {
   id: string;
   name: string;
-  category: 'Characters' | 'Props' | 'Camera/FX' | 'Environments';
+  category: 'Characters' | 'Expressions' | 'Vehicles' | 'Buildings' | 'Props' | 'Camera/FX' | 'Environments';
   svg_content: string;
   view_box: string;
   is_builtin: number;

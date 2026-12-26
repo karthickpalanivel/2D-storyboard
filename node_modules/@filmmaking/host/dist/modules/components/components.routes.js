@@ -5,7 +5,7 @@ import { broadcastGlobalEvent } from '../collaboration/yjs.ws.js';
 import { getDb, logAudit } from '../database/db.js';
 const createComponentSchema = z.object({
     name: z.string().trim().min(1).max(80),
-    category: z.enum(['Characters', 'Props', 'Camera/FX', 'Environments']).default('Props'),
+    category: z.enum(['Characters', 'Expressions', 'Vehicles', 'Buildings', 'Props', 'Camera/FX', 'Environments']).default('Props'),
     svgContent: z.string().min(10).max(200_000),
     viewBox: z.string().trim().optional(),
 });

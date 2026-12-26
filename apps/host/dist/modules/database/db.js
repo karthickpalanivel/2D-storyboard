@@ -127,11 +127,8 @@ function runMigrations(db) {
   `);
 }
 function seedStarterComponents(db) {
-    const row = db.prepare('SELECT COUNT(*) as cnt FROM components').get();
-    if (row.cnt > 0)
-        return;
     const insert = db.prepare(`
-    INSERT INTO components (id, name, category, svg_content, view_box, is_builtin)
+    INSERT OR IGNORE INTO components (id, name, category, svg_content, view_box, is_builtin)
     VALUES (?, ?, ?, ?, ?, 1)
   `);
     for (const comp of STARTER_COMPONENTS) {

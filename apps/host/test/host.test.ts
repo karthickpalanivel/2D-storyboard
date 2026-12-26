@@ -10,6 +10,10 @@ import { buildApp } from '../src/app.js';
 import { isPrivateLanIp } from '../src/config/env.js';
 import { flushAllRooms } from '../src/modules/collaboration/yjs.ws.js';
 import { closeDb, getDb } from '../src/modules/database/db.js';
+import { BUILDING_COMPONENTS } from '../src/modules/components/buildings.js';
+import { FACE_EXPRESSION_COMPONENTS } from '../src/modules/components/face-expressions.js';
+import { STARTER_COMPONENTS } from '../src/modules/components/starter-svgs.js';
+import { VEHICLE_COMPONENTS } from '../src/modules/components/vehicles.js';
 
 const require = createRequire(import.meta.url);
 const WsClient = require('ws') as new (
@@ -318,16 +322,35 @@ describe('Filmlet Studio Host — Integration & Unit Tests', () => {
   });
 
   describe('SVG Component Library & Sanitization', () => {
-    it('seeds all 6 built-in starter SVG components automatically', async () => {
+    it('seeds all built-in starter and face expression SVG components automatically', async () => {
       const res = await app.inject({
         method: 'GET',
         url: '/api/components',
         headers: { cookie: directorCookie },
       });
       assert.equal(res.statusCode, 200);
-      const body = res.json() as { components: Array<{ id: string; is_builtin: number }> };
-      assert.equal(body.components.length, 6);
+      const body = res.json() as { components: Array<{ id: string; category: string; svg_content: string; is_builtin: number }> };
+      assert.equal(body.components.length, STARTER_COMPONENTS.length);
       assert.ok(body.components.every((c) => c.is_builtin === 1));
+
+      const faces = body.components.filter((c) => c.category === 'Expressions');
+      const vehicles = body.components.filter((c) => c.category === 'Vehicles');
+      const buildings = body.components.filter((c) => c.category === 'Buildings');
+      assert.equal(faces.length, FACE_EXPRESSION_COMPONENTS.length);
+      assert.equal(vehicles.length, VEHICLE_COMPONENTS.length);
+      assert.equal(buildings.length, BUILDING_COMPONENTS.length);
+      assert.ok(faces.length >= 40, `Expected at least 40 face expressions, got ${faces.length}`);
+      assert.ok(vehicles.length >= 30, `Expected at least 30 vehicles, got ${vehicles.length}`);
+      assert.ok(buildings.length >= 25, `Expected at least 25 buildings, got ${buildings.length}`);
+
+      const seenIds = new Set<string>();
+      for (const comp of body.components) {
+        assert.ok(!seenIds.has(comp.id), `Duplicate component id: ${comp.id}`);
+        seenIds.add(comp.id);
+        assert.ok(comp.svg_content.startsWith('<svg') && comp.svg_content.endsWith('</svg>'), `Invalid SVG: ${comp.id}`);
+        assert.ok(!/<script/i.test(comp.svg_content), `Unsafe script tag in: ${comp.id}`);
+        assert.ok(!/\son[a-z]+=/i.test(comp.svg_content), `Unsafe handler in: ${comp.id}`);
+      }
     });
 
     it('rejects non-SVG markup with 400', async () => {

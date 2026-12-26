@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   Search,
+  SlidersHorizontal,
   Square,
   Trash2,
   Wifi,
@@ -82,16 +83,20 @@ export function StoryboardWorkspace({
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
 
   const [leftTab, setLeftTab] = useState<'assets' | 'groups'>('assets');
-  const [leftOpen, setLeftOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 860 : true));
+  const [rightOpen, setRightOpen] = useState(false);
+  const [isCompact, setIsCompact] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 860 : false));
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
-  const [zoom, setZoom] = useState(0.9);
-  const [pan, setPan] = useState({ x: 36, y: 36 });
+  const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 640 ? 0.65 : 0.9));
+  const [pan, setPan] = useState({ x: 24, y: 24 });
   const [isPanning, setIsPanning] = useState(false);
   const [toolMode, setToolMode] = useState<'select' | 'hand'>('select');
   const [spaceHeld, setSpaceHeld] = useState(false);
   const panStart = useRef<{ x: number; y: number } | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
 
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
@@ -143,6 +148,23 @@ export function StoryboardWorkspace({
     void loadHierarchy();
   }, [project.id]);
 
+  // Track responsive compact breakpoint (tablet portrait & mobile)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 860px)');
+    const sync = () => {
+      const compact = mq.matches;
+      setIsCompact(compact);
+      if (compact) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      } else {
+        setLeftOpen(true);
+      }
+    };
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   // Global keyboard shortcuts (including Ctrl+K command palette)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -164,6 +186,11 @@ export function StoryboardWorkspace({
         }
         if (animaticPlaying) {
           setAnimaticPlaying(false);
+          return;
+        }
+        if (isCompact && (leftOpen || rightOpen)) {
+          setLeftOpen(false);
+          setRightOpen(false);
           return;
         }
         setSelectedElementId(null);
@@ -343,6 +370,23 @@ export function StoryboardWorkspace({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Two-finger pinch-to-zoom on touch screens
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (!pinchStartRef.current) {
+        pinchStartRef.current = { dist: Math.max(1, dist), zoom };
+      } else {
+        const nextZoom = pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist);
+        setZoom(Math.max(0.3, Math.min(2, +nextZoom.toFixed(2))));
+      }
+      return;
+    }
+
     if (isPanning && panStart.current) {
       setPan({ x: e.clientX - panStart.current.x, y: e.clientY - panStart.current.y });
       return;
@@ -375,11 +419,17 @@ export function StoryboardWorkspace({
     }
   };
 
-  const handleCanvasPointerUp = () => {
-    setIsPanning(false);
-    panStart.current = null;
-    dragElRef.current = null;
-    resizeElRef.current = null;
+  const handleCanvasPointerUp = (e?: React.PointerEvent<HTMLElement>) => {
+    if (e) activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      setIsPanning(false);
+      panStart.current = null;
+      dragElRef.current = null;
+      resizeElRef.current = null;
+    }
   };
 
   const selectedElement = elements.find((e) => e.id === selectedElementId) ?? null;
@@ -492,10 +542,21 @@ export function StoryboardWorkspace({
         onLogout={onLogout}
       />
 
-      <div className={`workbench-body ${leftOpen ? '' : 'workbench-body--no-left'}`}>
+      <div className={`workbench-body ${leftOpen && !isCompact ? '' : 'workbench-body--no-left'}`}>
+        {/* Mobile/Tablet Backdrop for Slide-Over Drawers */}
+        {isCompact && (leftOpen || rightOpen) && (
+          <div
+            className="drawer-backdrop"
+            onClick={() => {
+              setLeftOpen(false);
+              setRightOpen(false);
+            }}
+          />
+        )}
+
         {/* Left Rail: SVG Components & Act/Seq/Scene Tree */}
-        {leftOpen && (
-          <aside className="sheet side-rail">
+        {(leftOpen || isCompact) && (
+          <aside className={`sheet side-rail ${isCompact ? `side-rail--drawer ${leftOpen ? 'is-open' : ''}` : ''}`}>
             <div className="side-rail__tabs">
               <button
                 type="button"
@@ -511,6 +572,16 @@ export function StoryboardWorkspace({
               >
                 <Folder size={13} /> Scenes
               </button>
+              {isCompact && (
+                <button
+                  type="button"
+                  className="btn-icon side-rail__close"
+                  onClick={() => setLeftOpen(false)}
+                  aria-label="Close sidebar"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
             {leftTab === 'assets' ? (
@@ -535,7 +606,10 @@ export function StoryboardWorkspace({
                   onChange={(e) => setCategoryFilter(e.target.value)}
                 >
                   <option value="All">All Categories</option>
+                  <option value="Expressions">Expressions (Faces)</option>
                   <option value="Characters">Characters</option>
+                  <option value="Vehicles">Vehicles</option>
+                  <option value="Buildings">Buildings</option>
                   <option value="Props">Props</option>
                   <option value="Camera/FX">Camera/FX</option>
                   <option value="Environments">Environments</option>
@@ -559,6 +633,7 @@ export function StoryboardWorkspace({
                           return;
                         }
                         placeComponentIntoFrame(comp, target);
+                        if (isCompact) setLeftOpen(false);
                       }}
                       title={`${comp.name} (${comp.category}) — drag or click`}
                     >
@@ -636,7 +711,10 @@ export function StoryboardWorkspace({
                                   key={sc.id}
                                   type="button"
                                   className={`tree-scene ${activeSceneId === sc.id ? 'tree-scene--active' : ''}`}
-                                  onClick={() => setActiveSceneId(sc.id)}
+                                  onClick={() => {
+                                    setActiveSceneId(sc.id);
+                                    if (isCompact) setLeftOpen(false);
+                                  }}
                                 >
                                   <Film size={12} />
                                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -703,15 +781,40 @@ export function StoryboardWorkspace({
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <div className="stage-toolbar-actions">
                   <button
                     type="button"
-                    className="btn-icon"
-                    onClick={() => setLeftOpen((o) => !o)}
-                    title={leftOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+                    className={`btn-ghost ${isCompact && leftOpen ? 'btn-ghost--active' : ''}`}
+                    style={{ padding: isCompact ? '6px 9px' : '6px 8px' }}
+                    onClick={() => {
+                      if (isCompact) setRightOpen(false);
+                      setLeftOpen((o) => !o);
+                    }}
+                    title={leftOpen ? 'Collapse assets/scenes' : 'Open assets/scenes'}
+                    aria-label={leftOpen ? 'Collapse sidebar' : 'Expand sidebar'}
                   >
                     {leftOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+                    {isCompact && <span>Assets</span>}
                   </button>
+
+                  {isCompact && (
+                    <button
+                      type="button"
+                      className={`btn-ghost ${rightOpen ? 'btn-ghost--active' : ''}`}
+                      style={{ padding: '6px 9px' }}
+                      onClick={() => {
+                        setLeftOpen(false);
+                        setRightOpen((o) => !o);
+                      }}
+                      title="Open shot/element inspector"
+                    >
+                      <SlidersHorizontal size={14} />
+                      <span>Inspect</span>
+                      {(selectedElement || selectedFrame) && (
+                        <span className="pill__dot" style={{ marginLeft: 1 }} />
+                      )}
+                    </button>
+                  )}
 
                   <div className="tool-group">
                     <button
@@ -785,6 +888,13 @@ export function StoryboardWorkspace({
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDropOnCanvas}
               onPointerDown={(e) => {
+                activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (activePointersRef.current.size === 2) {
+                  setIsPanning(false);
+                  dragElRef.current = null;
+                  resizeElRef.current = null;
+                  return;
+                }
                 const handActive = toolMode === 'hand' || spaceHeld;
                 const isBackground =
                   e.target === canvasRef.current || (e.target as HTMLElement)?.dataset?.canvasStage === 'true';
@@ -799,6 +909,7 @@ export function StoryboardWorkspace({
               }}
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
               onWheel={(e) => {
                 if (e.ctrlKey || e.metaKey) {
                   e.preventDefault();
@@ -951,6 +1062,7 @@ export function StoryboardWorkspace({
                               />
                               {isElSelected && (
                                 <div
+                                  className="el-resize-handle"
                                   onPointerDown={(e) => {
                                     e.stopPropagation();
                                     resizeElRef.current = {
@@ -962,17 +1074,6 @@ export function StoryboardWorkspace({
                                     };
                                   }}
                                   title="Drag to resize"
-                                  style={{
-                                    position: 'absolute',
-                                    right: -5,
-                                    bottom: -5,
-                                    width: 11,
-                                    height: 11,
-                                    background: '#ffffff',
-                                    border: '2px solid #1d1b18',
-                                    borderRadius: 3,
-                                    cursor: 'nwse-resize',
-                                  }}
                                 />
                               )}
                             </div>
@@ -1025,8 +1126,11 @@ export function StoryboardWorkspace({
                 ))}
               </div>
 
-              <div className="canvas-hint">
+              <div className="canvas-hint canvas-hint--desktop">
                 Drag canvas / <span className="kbd">Space</span> pan · Scroll swipe · <span className="kbd">Ctrl</span>+Scroll zoom
+              </div>
+              <div className="canvas-hint canvas-hint--touch">
+                Drag to pan · Pinch to zoom
               </div>
             </main>
           </div>
@@ -1073,7 +1177,20 @@ export function StoryboardWorkspace({
         </section>
 
         {/* Right Guide / Inspector Column */}
-        <aside className="inspector-column">
+        <aside className={`inspector-column ${isCompact ? `inspector-column--drawer sheet ${rightOpen ? 'is-open' : ''}` : ''}`}>
+          {isCompact && (
+            <div className="inspector-drawer-head">
+              <span className="eyebrow">Inspector &amp; Checklist</span>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setRightOpen(false)}
+                aria-label="Close inspector"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
           <div className="sheet inspector-card">
             {selectedElement ? (
               <>
@@ -1448,21 +1565,26 @@ export function StoryboardWorkspace({
       )}
 
       {/* Animatic Preview Modal */}
-      {animaticPlaying && frames[animaticIndex] && (
+      {animaticPlaying && frames[animaticIndex] && (() => {
+        const cur = frames[animaticIndex];
+        const maxStageW = typeof window !== 'undefined' ? Math.max(240, Math.min(760, window.innerWidth - 64)) : 640;
+        const maxStageH = typeof window !== 'undefined' ? Math.max(180, window.innerHeight - 220) : 420;
+        const scale = Math.min(1.35, maxStageW / cur.width, maxStageH / cur.height);
+        return (
         <div className="sx-backdrop sx-backdrop--center" onClick={() => setAnimaticPlaying(false)}>
           <div
-            className="sx-dialog"
-            style={{ maxWidth: Math.min(820, frames[animaticIndex].width * 1.45 + 40) }}
+            className="sx-dialog animatic-dialog"
+            style={{ maxWidth: Math.min(820, Math.round(cur.width * scale) + 40) }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="sx-input-row" style={{ justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="sx-input-row animatic-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 <span className="pill pill--green">Animatic</span>
-                <strong style={{ fontSize: 13 }}>
-                  Shot {frames[animaticIndex].shotNumber} ({frames[animaticIndex].shotSize}) · {frames[animaticIndex].durationSec}s
+                <strong style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  Shot {cur.shotNumber} ({cur.shotSize}) · {cur.durationSec}s
                 </strong>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 <button
                   type="button"
                   className="btn-icon"
@@ -1486,11 +1608,11 @@ export function StoryboardWorkspace({
                 </button>
               </div>
             </div>
-            <div style={{ padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }} className="iso-grid">
+            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }} className="iso-grid">
               <div
                 style={{
-                  width: frames[animaticIndex].width * 1.35,
-                  height: frames[animaticIndex].height * 1.35,
+                  width: Math.round(cur.width * scale),
+                  height: Math.round(cur.height * scale),
                   maxWidth: '100%',
                   background: '#ffffff',
                   borderRadius: 10,
@@ -1501,16 +1623,16 @@ export function StoryboardWorkspace({
                 }}
               >
                 {elements
-                  .filter((e) => e.frameId === frames[animaticIndex].id)
+                  .filter((e) => e.frameId === cur.id)
                   .map((el) => (
                     <div
                       key={el.id}
                       style={{
                         position: 'absolute',
-                        left: el.x * 1.35,
-                        top: el.y * 1.35,
-                        width: el.width * 1.35,
-                        height: el.height * 1.35,
+                        left: el.x * scale,
+                        top: el.y * scale,
+                        width: el.width * scale,
+                        height: el.height * scale,
                         transform: `rotate(${el.rotation}deg) scaleX(${el.flipX ? -1 : 1})`,
                         opacity: el.opacity,
                       }}
@@ -1518,15 +1640,16 @@ export function StoryboardWorkspace({
                     />
                   ))}
               </div>
-              {frames[animaticIndex].notes && (
-                <div className="sheet" style={{ padding: '8px 14px', fontSize: 12.5, maxWidth: 620, textAlign: 'center' }}>
-                  {frames[animaticIndex].notes}
+              {cur.notes && (
+                <div className="sheet" style={{ padding: '8px 14px', fontSize: 12, maxWidth: 620, textAlign: 'center' }}>
+                  {cur.notes}
                 </div>
               )}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

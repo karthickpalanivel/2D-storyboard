@@ -1,7 +1,11 @@
+import { BUILDING_COMPONENTS } from './buildings.js';
+import { FACE_EXPRESSION_COMPONENTS } from './face-expressions.js';
+import { VEHICLE_COMPONENTS } from './vehicles.js';
+
 export interface StarterComponent {
   id: string;
   name: string;
-  category: 'Characters' | 'Props' | 'Camera/FX' | 'Environments';
+  category: 'Characters' | 'Expressions' | 'Vehicles' | 'Buildings' | 'Props' | 'Camera/FX' | 'Environments';
   viewBox: string;
   svgContent: string;
 }
@@ -49,4 +53,7 @@ export const STARTER_COMPONENTS: StarterComponent[] = [
     viewBox: '0 0 120 150',
     svgContent: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect x="52" y="92" width="16" height="48" fill="#78350f"/><circle cx="60" cy="60" r="36" fill="none" stroke="#15803d" stroke-width="4"/><circle cx="42" cy="70" r="22" fill="none" stroke="#15803d" stroke-width="4"/><circle cx="78" cy="70" r="22" fill="none" stroke="#15803d" stroke-width="4"/></svg>`,
   },
+  ...FACE_EXPRESSION_COMPONENTS,
+  ...VEHICLE_COMPONENTS,
+  ...BUILDING_COMPONENTS,
 ];

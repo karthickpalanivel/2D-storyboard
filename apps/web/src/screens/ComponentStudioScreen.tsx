@@ -37,7 +37,7 @@ const STICKMAN_PRESET: DrawnShape[] = [
   { id: 'legR', kind: 'line', x1: 60, y1: 96, x2: 80, y2: 142, stroke: '#1d1b18', fill: 'none', strokeWidth: 4 },
 ];
 
-const CATEGORIES = ['All', 'Characters', 'Props', 'Camera/FX', 'Environments'] as const;
+const CATEGORIES = ['All', 'Expressions', 'Characters', 'Vehicles', 'Buildings', 'Props', 'Camera/FX', 'Environments'] as const;
 
 export function ComponentStudioScreen({
   user,
@@ -178,7 +178,7 @@ export function ComponentStudioScreen({
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 148px', gap: 10 }}>
+          <div className="studio-name-row">
             <label className="field">
               <span className="field__label">Component Name</span>
               <input
@@ -196,6 +196,9 @@ export function ComponentStudioScreen({
                 onChange={(e) => setCategory(e.target.value as SvgComponent['category'])}
               >
                 <option value="Characters">Characters</option>
+                <option value="Expressions">Expressions</option>
+                <option value="Vehicles">Vehicles</option>
+                <option value="Buildings">Buildings</option>
                 <option value="Props">Props</option>
                 <option value="Camera/FX">Camera/FX</option>
                 <option value="Environments">Environments</option>
