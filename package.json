@@ -1,0 +1,13 @@
+{
+  "name": "filmmaking-platform",
+  "private": true,
+  "workspaces": [
+    "apps/host",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:host": "npm --workspace=apps/host run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=apps/host run build && npm --workspace=apps/web run build"
+  }
+}
