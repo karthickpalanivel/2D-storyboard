@@ -8,6 +8,7 @@
   "scripts": {
     "dev:host": "npm --workspace=apps/host run dev",
     "dev:web": "npm --workspace=apps/web run dev",
-    "build": "npm --workspace=apps/host run build && npm --workspace=apps/web run build"
+    "build": "npm --workspace=apps/host run build && npm --workspace=apps/web run build",
+    "test": "npm --workspace=apps/host run test && npm --workspace=apps/web run test"
   }
 }

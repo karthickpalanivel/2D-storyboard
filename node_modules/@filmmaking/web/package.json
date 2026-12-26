@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "tsc -b && vite build"
+    "build": "tsc -b && vite build",
+    "test": "tsx --test src/utils/*.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",

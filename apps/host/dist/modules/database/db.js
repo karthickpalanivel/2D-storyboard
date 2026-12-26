@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,8 +8,9 @@ let dbInstance = null;
 export function getDb() {
     if (dbInstance)
         return dbInstance;
-    fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
-    const db = new DatabaseSync(config.dbPath);
+    const targetPath = process.env.DB_PATH ?? config.dbPath;
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const db = new DatabaseSync(targetPath);
     // Enable WAL mode for concurrent reads and serialized writes
     db.exec('PRAGMA journal_mode = WAL;');
     db.exec('PRAGMA foreign_keys = ON;');
@@ -17,6 +19,12 @@ export function getDb() {
     seedStarterComponents(db);
     dbInstance = db;
     return db;
+}
+export function closeDb() {
+    if (dbInstance) {
+        dbInstance.close();
+        dbInstance = null;
+    }
 }
 function runMigrations(db) {
     db.exec(`

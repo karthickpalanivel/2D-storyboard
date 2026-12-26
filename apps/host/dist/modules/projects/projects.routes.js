@@ -108,18 +108,33 @@ export async function projectsRoutes(app) {
         const id = crypto.randomUUID();
         const { type, parentId, title } = parsed.data;
         if (type === 'act') {
+            const project = db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId);
+            if (!project)
+                return reply.code(404).send({ error: 'Project not found' });
             const cnt = db.prepare('SELECT COUNT(*) as c FROM acts WHERE project_id = ?').get(projectId).c;
             db.prepare('INSERT INTO acts (id, project_id, title, sort_order) VALUES (?, ?, ?, ?)').run(id, projectId, title, cnt);
         }
         else if (type === 'sequence') {
             if (!parentId)
                 return reply.code(400).send({ error: 'parentId (actId) required' });
+            const act = db
+                .prepare('SELECT id FROM acts WHERE id = ? AND project_id = ?')
+                .get(parentId, projectId);
+            if (!act)
+                return reply.code(404).send({ error: 'Parent act not found in project' });
             const cnt = db.prepare('SELECT COUNT(*) as c FROM sequences WHERE act_id = ?').get(parentId).c;
             db.prepare('INSERT INTO sequences (id, act_id, title, sort_order) VALUES (?, ?, ?, ?)').run(id, parentId, title, cnt);
         }
         else {
             if (!parentId)
                 return reply.code(400).send({ error: 'parentId (sequenceId) required' });
+            const seq = db
+                .prepare(`SELECT s.id FROM sequences s
+           JOIN acts a ON a.id = s.act_id
+           WHERE s.id = ? AND a.project_id = ?`)
+                .get(parentId, projectId);
+            if (!seq)
+                return reply.code(404).send({ error: 'Parent sequence not found in project' });
             const cnt = db.prepare('SELECT COUNT(*) as c FROM scenes WHERE sequence_id = ?').get(parentId).c;
             db.prepare('INSERT INTO scenes (id, sequence_id, title, sort_order) VALUES (?, ?, ?, ?)').run(id, parentId, title, cnt);
         }

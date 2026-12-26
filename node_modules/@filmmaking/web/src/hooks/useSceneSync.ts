@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import * as Y from 'yjs';
-import type { CanvasElement, RemoteCursor, StoryboardFrame } from '../types';
+import type { CanvasElement, RemoteCursor, StoryboardFrame, SvgComponent } from '../types';
 
 export type ConnectionState = 'connecting' | 'connected' | 'offline';
 
-export function useSceneSync(sceneId: string | null) {
+interface SyncCallbacks {
+  onComponentAdded?: (component: SvgComponent) => void;
+  onComponentDeleted?: (id: string) => void;
+}
+
+export function useSceneSync(sceneId: string | null, callbacks?: SyncCallbacks) {
   const docRef = useRef<Y.Doc | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const callbacksRef = useRef<SyncCallbacks | undefined>(callbacks);
+  const lastCursorSentRef = useRef<number>(0);
+
+  callbacksRef.current = callbacks;
+
   const [connectionState, setConnectionState] = useState<ConnectionState>('offline');
   const [frames, setFrames] = useState<StoryboardFrame[]>([]);
   const [elements, setElements] = useState<CanvasElement[]>([]);
@@ -62,6 +72,8 @@ export function useSceneSync(sceneId: string | null) {
             displayName?: string;
             cursorColor?: string;
             cursor?: { x: number; y: number; selectedId?: string | null };
+            component?: SvgComponent;
+            id?: string;
           };
 
           if ((msg.type === 'yjs:sync' || msg.type === 'yjs:update') && msg.update) {
@@ -78,6 +90,10 @@ export function useSceneSync(sceneId: string | null) {
                 selectedId: msg.cursor!.selectedId ?? null,
               },
             }));
+          } else if (msg.type === 'component:added' && msg.component) {
+            callbacksRef.current?.onComponentAdded?.(msg.component);
+          } else if (msg.type === 'component:deleted' && msg.id) {
+            callbacksRef.current?.onComponentDeleted?.(msg.id);
           }
         } catch {
           // Ignore malformed message
@@ -139,6 +155,9 @@ export function useSceneSync(sceneId: string | null) {
   };
 
   const sendCursor = (x: number, y: number, selectedId?: string | null) => {
+    const now = performance.now();
+    if (now - lastCursorSentRef.current < 32) return;
+    lastCursorSentRef.current = now;
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'awareness', cursor: { x, y, selectedId } }));
